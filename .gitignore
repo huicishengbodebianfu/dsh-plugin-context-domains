@@ -1,0 +1,22 @@
+# Build output
+node_modules/
+dist/
+
+# Local backups and iteration copies
+_backup-*/
+*.orig
+*.bak
+*.bak-*
+*.tmp-*
+
+# Corrupt-config quarantine written by lib/store.js
+*.bad-*
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local verification harness output
+*.log

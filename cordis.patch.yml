@@ -1,0 +1,93 @@
+# dsh-context-domains — pills under the composer that hide/show tool domains.
+#
+# The domains below stay MOUNTED (their plugins/MCP servers keep running); the
+# plugin only removes their schemas from the model context, per conversation,
+# and puts them back on demand. Toggling never restarts the host.
+#
+# `prefixes` match tool names; `names` matches exact names; `sections` shadows
+# prompt sections (empty text is dropped at render). `default: false` means a
+# fresh conversation starts hidden — use it for the heavy, task-specific packs.
+- insert:
+    - id: context-domains
+      name: dsh-context-domains
+      config:
+        defaultEnabled: true
+        domains:
+          - id: office
+            en: Office
+            zh: 办公
+            default: false
+            prefixes: ['mcp__wps-office__']
+            sections: ['mcp:wps-office']
+          - id: cua
+            en: Computer Use
+            zh: 电脑操作
+            default: true
+            prefixes: ['cua_driver_native__']
+            # No `sections`: the desktop's own "Computer Use (Next)" extension
+            # registers `computer-use:cua-driver-native` in the same agent scope,
+            # so shadowing it here makes one of the two registrations throw.
+            # Hiding the tools is enough; the extension gates its own section.
+          - id: android
+            en: Android
+            zh: 安卓
+            default: false
+            prefixes: ['android_']
+            names: ['build_android_apk']
+          - id: browser
+            en: Browser
+            zh: 浏览器
+            default: false
+            prefixes: ['dsh_browser_']
+          - id: univer
+            en: Univer
+            zh: Univer
+            default: false
+            prefixes: ['univer_']
+          - id: biolit
+            en: Bio-lit
+            zh: 文献
+            default: false
+            prefixes: ['lit_', 'openalex_', 'pubmed_', 'pmc_', 'ncbi_', 'dbsnp_']
+          - id: pcl2
+            en: PCL2
+            zh: PCL2
+            default: false
+            # The whole Rayburst family is core: it matches no pill.
+            prefixes: ['pcl2_']
+          - id: helmd
+            en: Security
+            zh: 安全
+            default: false
+            names:
+              - ai_reference
+              - analysis_mode
+              - apk_fingerprint
+              - bot_analyze
+              - create_case
+              - detect_packer
+              - encoding_detect
+              - evidence_reference
+              - hash_artifact
+              - ioc_extract
+              - llm_sim
+              - malware_reference
+              - native_reference
+              - parse_har
+              - pcap_parse
+              - protocol_reference
+              - read_reference
+              - route_task
+              - scan_strings
+              - skill_catalog
+              - state_machine
+              - tool_recommend
+              - triage_artifact
+              - web_reference
+              - xor_bruteforce
+              - yara_gen
+          - id: frida
+            en: Frida
+            zh: Frida
+            default: false
+            prefixes: ['frida_']

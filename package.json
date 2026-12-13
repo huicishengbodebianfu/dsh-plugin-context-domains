@@ -1,0 +1,56 @@
+{
+  "name": "dsh-context-domains",
+  "version": "0.2.0",
+  "description": "Per-conversation tool-domain pills for DeepSeek Harness, plus a settings page that owns the domain definitions: presets, prefix/name rules, per-tool overrides, conflict validation and AI-assisted grouping — hiding tool schemas without unloading the plugins or MCP servers that own them. · 输入框下的胶囊按钮：按对话实时隐藏/显示整组工具；设置页管理域、规则、手工覆盖、多套预设与 AI 分组建议，不卸载插件。",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "dsh-bundle",
+    "context",
+    "tokens",
+    "tools",
+    "tool-domain",
+    "domain",
+    "preset",
+    "mcp",
+    "settings"
+  ],
+  "type": "module",
+  "main": "lib/index.js",
+  "license": "MIT",
+  "author": "huicishengbodebianfu",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/huicishengbodebianfu/dsh-plugin-context-domains.git"
+  },
+  "homepage": "https://github.com/huicishengbodebianfu/dsh-plugin-context-domains#readme",
+  "bugs": {
+    "url": "https://github.com/huicishengbodebianfu/dsh-plugin-context-domains/issues"
+  },
+  "files": [
+    "lib",
+    "client",
+    "locale",
+    "cordis.patch.yml",
+    "LICENSE",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  },
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./client/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  }
+}
