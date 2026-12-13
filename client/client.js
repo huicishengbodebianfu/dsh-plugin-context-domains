@@ -265,6 +265,21 @@ window.__ModuleLoader__.load({
       'ai.aborted': { en: 'Stopped.', zh: '已停止。' },
       'ai.conflicts': { en: 'The candidate still has problems; saving it would be rejected:', zh: '候选还有问题，直接保存会被拒绝：' },
       'ai.warnings': { en: 'Warnings', zh: '提醒' },
+      'ai.toolsOf': { en: 'Tools ({n})', zh: '工具({n})' },
+      'ai.hideTools': { en: 'Hide list ({n})', zh: '收起({n})' },
+      'ai.domainEmpty': {
+        en: 'No live tool matches this domain right now — its rules are dead prefixes, so the pill would govern nothing.',
+        zh: '这个域当前没有匹配到任何工具——规则都是失效前缀,胶囊会什么都管不到。',
+      },
+      'ai.noToolsHint': {
+        en: 'The tool registry was not available, so the tool list cannot be shown.',
+        zh: '拿不到工具注册表,无法显示每个域装了哪些工具。',
+      },
+      'ai.addDomain': { en: 'Add a domain', zh: '添加一个域' },
+      'ai.previewEdits': {
+        en: 'Preview only: edits here change the candidate, not the saved preset.',
+        zh: '仅预览:这里的修改只改候选,不影响已保存的预设。',
+      },
 
       // Import / export
       'io.head': { en: 'Import & export', zh: '导入导出' },
@@ -756,6 +771,8 @@ window.__ModuleLoader__.load({
       '.dcd-empty{padding:16px;text-align:center;color:var(--dsw-alias-label-tertiary);font-size:12px;border:1px dashed var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);}',
       '.dcd-sep{height:1px;background:var(--dsw-alias-border-l1);}',
       '.dcd-domain-card{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-1);}',
+      '.dcd-preview-tools{display:flex;flex-wrap:wrap;gap:4px 10px;max-height:220px;overflow-y:auto;padding:8px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-1);}',
+      '.dcd-preview-tool{font-family:var(--dsw-font-mono);font-size:11px;color:var(--dsw-alias-label-secondary);white-space:nowrap;}',
       '.dcd-domain-card-title{font-size:13px;font-weight:500;line-height:20px;}',
       '.dcd-kv{display:flex;gap:8px;align-items:baseline;font-size:12px;line-height:18px;}',
       '.dcd-kv-key{color:var(--dsw-alias-label-tertiary);flex:none;min-width:72px;}',
@@ -2025,6 +2042,15 @@ window.__ModuleLoader__.load({
       // already carries `errors` / `warnings`, and a save re-asks `/validate`.
       const [issues, setIssues] = react.useState({ errors: [], warnings: [] })
       const [saveBusy, setSaveBusy] = react.useState(false)
+      // Which candidate domains have their tool list open, and which one the
+      // in-place editor is showing. Both are preview-only state: nothing here
+      // reaches the Host until the candidate is saved as a preset.
+      const [expanded, setExpanded] = react.useState(() => new Set())
+      const [editing, setEditing] = react.useState(undefined)
+      /** The candidate domain the in-place editor is showing, when editing one. */
+      const editingDomain = editing === undefined || editing === 'new' || candidate === undefined
+        ? undefined
+        : candidate.domains.find(item => item.id === editing)
       const [classifyPhase, setClassifyPhase] = react.useState('idle')
       const [suggestions, setSuggestions] = react.useState([])
       const [classifyError, setClassifyError] = react.useState('')
@@ -2048,6 +2074,39 @@ window.__ModuleLoader__.load({
         controller.current = next
         return requestJson(path, { method: 'POST', body }, next.signal)
       }
+
+      /** Open or close one candidate domain's tool list. */
+      const toggleExpanded = id => setExpanded(previous => {
+        const next = new Set(previous)
+        if (next.has(id)) next.delete(id)
+        else next.add(id)
+        return next
+      })
+
+      /**
+       * Write one domain back into the candidate.
+       *
+       * A candidate is a proposal, not a saved preset, so editing it must not
+       * touch the Host: the change has to live in local state until the user
+       * chooses "save". Appending covers the added-a-domain case.
+       */
+      const upsertCandidateDomain = domain => setCandidate(previous => {
+        if (previous === undefined) return previous
+        const exists = previous.domains.some(item => item.id === domain.id)
+        return {
+          ...previous,
+          domains: exists
+            ? previous.domains.map(item => (item.id === domain.id ? domain : item))
+            : previous.domains.concat([domain]),
+        }
+      })
+
+      /** Drop one candidate domain. */
+      const removeCandidateDomain = id => setCandidate(previous => (
+        previous === undefined
+          ? previous
+          : { ...previous, domains: previous.domains.filter(item => item.id !== id) }
+      ))
 
       const generate = async (text, current) => {
         if (text.trim() === '') {
@@ -2217,8 +2276,18 @@ window.__ModuleLoader__.load({
                   : h(
                       'div',
                       { className: 'dcd-col' },
+                      h('p', { className: 'dcd-muted', style: { margin: 0 } }, t('ai.previewEdits')),
+                      props.tools === undefined
+                        ? h(Banner, { kind: 'warn', text: t('ai.noToolsHint') })
+                        : null,
                       candidate.domains.map(domain => {
-                        const matched = props.tools === undefined ? undefined : countClaims(domain, props.tools)
+                        // Which live tools this candidate domain would actually
+                        // govern — the whole point of the preview, and the only
+                        // way to see that a rule is dead before saving it.
+                        const matched = props.tools === undefined
+                          ? undefined
+                          : props.tools.filter(tool => claimsTool(domain, tool)).sort()
+                        const open = expanded.has(domain.id)
                         return h(
                           'div',
                           { key: domain.id, className: 'dcd-domain-card' },
@@ -2227,7 +2296,28 @@ window.__ModuleLoader__.load({
                             { className: 'dcd-row' },
                             h('span', { className: 'dcd-domain-card-title' }, localized(domain.name, prefersChinese(), domain.id)),
                             h('span', { className: 'dcd-mono dcd-muted' }, domain.id),
-                            matched === undefined ? null : h(Badge, { label: t('domains.members', { n: matched }) }),
+                            matched === undefined
+                              ? null
+                              : h(Button, {
+                                  label: open
+                                    ? t('ai.hideTools', { n: matched.length })
+                                    : t('ai.toolsOf', { n: matched.length }),
+                                  tone: matched.length === 0 ? 'danger' : 'ghost',
+                                  small: true,
+                                  onClick: () => toggleExpanded(domain.id),
+                                }),
+                            h(Button, {
+                              label: t('edit'),
+                              tone: 'ghost',
+                              small: true,
+                              onClick: () => setEditing(domain.id),
+                            }),
+                            h(Button, {
+                              label: t('remove'),
+                              tone: 'ghost',
+                              small: true,
+                              onClick: () => removeCandidateDomain(domain.id),
+                            }),
                           ),
                           h('span', { className: 'dcd-muted' }, localized(domain.description, prefersChinese(), '')),
                           h(
@@ -2235,9 +2325,46 @@ window.__ModuleLoader__.load({
                             { className: 'dcd-muted dcd-mono dcd-truncate' },
                             `${domain.rules.prefixes.join(' ') || '—'} | ${domain.rules.names.length}`,
                           ),
+                          matched !== undefined && matched.length === 0
+                            ? h(Banner, { kind: 'warn', text: t('ai.domainEmpty') })
+                            : null,
+                          open && matched !== undefined && matched.length > 0
+                            ? h(
+                                'div',
+                                { className: 'dcd-preview-tools' },
+                                matched.map(tool => h('code', { key: tool, className: 'dcd-preview-tool' }, tool)),
+                              )
+                            : null,
                         )
                       }),
+                      h(Button, {
+                        label: t('ai.addDomain'),
+                        tone: 'ghost',
+                        onClick: () => setEditing('new'),
+                      }),
                     ),
+                editing === undefined || candidate === undefined || (editing !== 'new' && editingDomain === undefined)
+                  ? null
+                  : h(DomainEditor, {
+                      t,
+                      mode: editing === 'new' ? 'create' : 'edit',
+                      draft: editing === 'new' ? emptyDraft() : draftOfDomain(editingDomain),
+                      // Validating against the CANDIDATE's own domains is the
+                      // point: a re-drawn rule has to be checked against its
+                      // siblings here, not against the saved preset.
+                      preset: { id: candidate.id, name: candidate.name, domains: candidate.domains },
+                      tools: props.tools,
+                      busy: false,
+                      error: '',
+                      onSubmit: domain => {
+                        // The editor feeds the candidate only; "save" is the
+                        // single place that writes a preset.
+                        upsertCandidateDomain(domain)
+                        setEditing(undefined)
+                      },
+                      onCancel: () => setEditing(undefined),
+                      onNotice: props.onNotice,
+                    }),
                 h(
                   Field,
                   { label: t('ai.feedback') },
