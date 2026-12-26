@@ -16,7 +16,8 @@ An MCP server can contribute 250 tool schemas that are irrelevant to the convers
 
 ## Features
 
-- **Pills per conversation** — the on/off state is remembered per session, and subagents inherit their parent's position.
+- **Pills per conversation** — the on/off state is remembered per session.
+- **Subagents get their own scope** — a child never inherits the parent's pill positions; the main agent can declare what it starts with (see below).
 - **Settings page** — *Settings → Tool domains*: create, edit, reorder and delete domains; edit rules; override single tools; toggle each domain's default; browse unassigned tools; import/export.
 - **Presets** — a preset is one complete set of domains. Keep several (e.g. "coding", "reverse engineering", "office work") and switch the whole set in one click. Exactly one preset is active.
 - **Rules + manual overrides** — a domain claims tools by prefix or exact name, and you can still force one tool in or out by hand. **An override always beats a rule**, in both directions.
@@ -71,6 +72,21 @@ Per-domain fields: `id`, `en`/`zh`, `desc`/`descEn`, `prefixes`, `names`, `excep
 - **Pills** — click to toggle for the current conversation. Green dot = visible, grey = hidden.
 - **Slash command** — `/domains`, `/domains off office`, `/domains on cua`, `/domains toggle android`, `/domains status`.
 - **Settings page** — *Settings → Tool domains*.
+
+## Subagents
+
+A subagent does **not** inherit the parent conversation's pill positions. Those positions describe the parent's own conversation, and a child that silently loses a domain it needs fails in a way nothing on screen explains.
+
+By default a child starts from the preset defaults (each domain's `defaultOn`). The main agent can declare something narrower with the `subagent_domains` tool before delegating:
+
+| Call | Effect |
+|---|---|
+| `subagent_domains()` | List the domain ids and any rule already pending |
+| `subagent_domains({ visible: ['rea','frida'] })` | The next subagent sees only those domains; everything else is hidden |
+| `subagent_domains({ visible: [...], scope: 'all' })` | Every subagent created afterwards, until cleared |
+| `subagent_domains({ clear: true })` | Back to the preset defaults |
+
+A rule belongs to the agent that declared it, so a sibling conversation is unaffected. Toggling pills in the parent never rewrites a child that has already started, and a rule declared for one child does not leak into the next unless `scope: 'all'` is given.
 
 ### Data files
 

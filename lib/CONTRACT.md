@@ -58,6 +58,36 @@
 
 ---
 
+## Subagent scoping (host only, no HTTP route)
+
+A subagent is its own scope: `sessionOf` maps it to itself, and its visibility
+map comes from `childRule` (the set its parent declared) or, without a rule,
+from `positionFor(childId)` — the preset defaults. It never copies the parent's
+map.
+
+The parent declares a rule through the `subagent_domains` tool registered by this
+plugin:
+
+| Argument | Meaning |
+|---|---|
+| (none) | Return the domain ids and the pending rule |
+| `visible: string[]` | Domains the child may use; the rest are hidden |
+| `scope: 'once' \| 'all'` | `once` (default) = the next child only; `all` = every child until cleared |
+| `clear: true` | Drop the pending rule |
+
+Rules live in `pendingRule` keyed by the declaring agent id and are consumed by
+`adopt()` when that agent's `agent/created` fires. `reconcile(fresh)` rebuilds
+every agent from `rebase()`, so a preset switch re-derives children too without
+losing what the parent asked for.
+
+`assertToolDefinition` (host `dsh-tools`) requires `name`, `description`, a
+JSON-schema `parameters`, `output.schema` and `output.render`. The definition is
+written out literally rather than through `defineTool`, because the
+`@deepseek-ai/dsh-tools` a profile resolves for this package is an older build
+than the running Host.
+
+---
+
 ## HTTP API
 
 前缀路由:`{ kind: 'prefix', path: '/context-domains/api' }`
