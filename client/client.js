@@ -266,6 +266,10 @@ window.__ModuleLoader__.load({
       'ai.reason': { en: 'Reason', zh: '理由' },
       'ai.applyAll': { en: 'Apply all', zh: '应用全部' },
       'ai.applied': { en: 'Applied {n}.', zh: '已应用 {n} 条。' },
+      'ai.wouldDrop': {
+        en: 'Not applied: moving that tool would leave domain(s) "{ids}" with nothing to govern, and the save would silently delete them. Add a rule to those domains first.',
+        zh: '未应用:这样搬走工具会让域「{ids}」变成空域,保存时会被静默删除。请先给这些域加一条规则。',
+      },
       'ai.noSuggestion': { en: 'No suggestion came back.', zh: '没有返回建议。' },
       'ai.unknownDomain': { en: 'domain "{id}" is not in this preset — skipped', zh: '域“{id}”不在当前预设里——已跳过' },
       'ai.instructionRequired': { en: 'Describe what you want first.', zh: '先写一句你想要什么。' },
@@ -905,13 +909,14 @@ window.__ModuleLoader__.load({
     function DomainPill(props) {
       const t = props.t
       const domain = props.domain
+      const live = props.live === true
       const host = react.useRef(null)
       const [tip, setTip] = react.useState(undefined)
       const chinese = prefersChinese()
       const label = localized(domain.name, chinese, domain.id)
       const total = Number.isFinite(domain.count) ? domain.count : 0
       const title = `${label} · ${total} ${t('count')} — ${domain.on === true ? t('onTitle') : t('offTitle')}`
-        + (domain.on !== true && domain.hidden === false && total > 0 ? `\n⚠ ${t('notApplied')}` : '')
+        + (domain.on !== true && domain.hidden === false && total > 0 && live === true ? `\n⚠ ${t('notApplied')}` : '')
 
       // Measured on entry, not on render: the card must follow the pill when the
       // dock re-wraps or the window resizes between hovers.
@@ -1039,8 +1044,15 @@ window.__ModuleLoader__.load({
         }
         const pull = () => readState(session).then(next => {
           if (!live) return
-          if (next !== undefined) setState(next)
-          else setFailed(true)
+          if (next !== undefined) {
+            setState(next)
+            // Clear a previous failure: with the row polling, one transient
+            // error used to stick forever because `failed` renders a disabled
+            // button and early-returns, so nothing could ever reach this branch.
+            setFailed(false)
+          } else {
+            setFailed(true)
+          }
         })
         pull()
         const onVisible = () => {
@@ -1067,8 +1079,10 @@ window.__ModuleLoader__.load({
           setBusy(domain.id)
           setFailed(false)
           const next = await writeState(session, domain.id, domain.on !== true)
-          if (next !== undefined) setState(next)
-          else setFailed(true)
+          if (next !== undefined) {
+            setState(next)
+            setFailed(false)
+          } else setFailed(true)
           setBusy(undefined)
         },
         [busyRef, session],
@@ -1123,6 +1137,10 @@ window.__ModuleLoader__.load({
             key: domain.id,
             t,
             domain,
+            // "No agent here" is not "the deny list failed": a finished
+            // subagent's tab has positions but nothing left to hide, so the
+            // warning must not fire there.
+            live: (state.agents ?? 0) > 0,
             busy: busy === domain.id,
             onToggle: toggle,
           }),
@@ -2856,6 +2874,20 @@ window.__ModuleLoader__.load({
           }
           target.include = withValue(target.include, pairItem.tool)
           target.exclude = withoutValue(target.exclude, pairItem.tool)
+        }
+        // A domain kept alive only by hand-added tools would vanish: with its
+        // last include handed to another domain it has no rule and no include,
+        // and normalizeDomain drops such a domain silently — name, description,
+        // icon and sections with it. Refuse the whole move instead.
+        const wouldVanish = next.domains.filter(item => (
+          item.rules.prefixes.length === 0
+          && item.rules.names.length === 0
+          && item.include.length === 0
+        ))
+        if (wouldVanish.length > 0) {
+          setBusy(false)
+          onNotice('error', t('ai.wouldDrop', { ids: wouldVanish.map(item => item.id).join(', ') }))
+          return
         }
         const result = await requestJson(`${API}/presets`, {
           method: 'POST',

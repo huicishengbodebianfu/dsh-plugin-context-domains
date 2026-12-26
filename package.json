@@ -1,6 +1,6 @@
 {
   "name": "dsh-context-domains",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Per-conversation tool-domain pills for DeepSeek Harness, plus a settings page that owns the domain definitions: presets, prefix/name rules, per-tool overrides, conflict validation and AI-assisted grouping — hiding tool schemas without unloading the plugins or MCP servers that own them. · 输入框下的胶囊按钮：按对话实时隐藏/显示整组工具；设置页管理域、规则、手工覆盖、多套预设与 AI 分组建议，不卸载插件。",
   "keywords": [
     "dsh",
