@@ -106,6 +106,13 @@ window.__ModuleLoader__.load({
       unavailable: { en: 'Domains unavailable', zh: '域开关不可用' },
       onTitle: { en: 'visible in this conversation — click to hide', zh: '本对话可见——点击隐藏' },
       offTitle: { en: 'hidden from this conversation — click to show', zh: '本对话已隐藏——点击显示' },
+      // The Host reports `hidden` as "the deny list is actually installed". When a
+      // domain reads off but nothing was denied, saying so is the only way the
+      // user can tell a real off pill from a failed one.
+      notApplied: {
+        en: 'the deny list did not install — its tools are still available',
+        zh: '隐藏没有真正生效——这批工具仍然可用',
+      },
       count: { en: 'tools', zh: '个工具' },
 
       // Shell
@@ -904,6 +911,7 @@ window.__ModuleLoader__.load({
       const label = localized(domain.name, chinese, domain.id)
       const total = Number.isFinite(domain.count) ? domain.count : 0
       const title = `${label} · ${total} ${t('count')} — ${domain.on === true ? t('onTitle') : t('offTitle')}`
+        + (domain.on !== true && domain.hidden === false && total > 0 ? `\n⚠ ${t('notApplied')}` : '')
 
       // Measured on entry, not on render: the card must follow the pill when the
       // dock re-wraps or the window resizes between hovers.
@@ -1012,7 +1020,11 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = react.useState(undefined)
       const [failed, setFailed] = react.useState(false)
 
-      // Re-read whenever the pill row is moved to another conversation.
+      // Re-read whenever the pill row is moved to another conversation, and keep
+      // it fresh afterwards: the pills have a second writer the client cannot
+      // see — the `/domains` slash command changes the same positions inside this
+      // process — so a single read on mount leaves the row showing the opposite
+      // of what the command just did.
       react.useEffect(() => {
         let live = true
         setState(undefined)
@@ -1025,13 +1037,25 @@ window.__ModuleLoader__.load({
             live = false
           }
         }
-        readState(session).then(next => {
+        const pull = () => readState(session).then(next => {
           if (!live) return
           if (next !== undefined) setState(next)
           else setFailed(true)
         })
+        pull()
+        const onVisible = () => {
+          if (document.visibilityState === 'visible') pull()
+        }
+        document.addEventListener('visibilitychange', onVisible)
+        window.addEventListener('focus', pull)
+        // The command path has no event to subscribe to, so poll while mounted;
+        // /state is an in-process read, not a network round trip.
+        const timer = setInterval(pull, 5000)
         return () => {
           live = false
+          document.removeEventListener('visibilitychange', onVisible)
+          window.removeEventListener('focus', pull)
+          clearInterval(timer)
         }
       }, [session])
 
@@ -2806,37 +2830,46 @@ window.__ModuleLoader__.load({
       const onApplySuggestions = async pairs => {
         if (preset === undefined || pairs.length === 0) return
         setBusy(true)
-        // Fold every suggestion into one target per domain first, so three
-        // tools for one domain cost one write instead of three and each write
-        // already carries its siblings.
-        const planned = new Map()
+        // One write for the whole preset. Applying per domain used to be a
+        // partial, doomed sequence: the first write still left the tool claimed
+        // by its previous domain, the Host rejected it as a conflict, and the
+        // earlier domains had already been written.
+        const next = {
+          ...preset,
+          domains: preset.domains.map(item => ({
+            ...item,
+            include: item.include.slice(),
+            exclude: item.exclude.slice(),
+          })),
+        }
         for (const pairItem of pairs) {
-          const base = planned.get(pairItem.domain)
-            ?? preset.domains.find(item => item.id === pairItem.domain)
-          if (base === undefined) continue
-          planned.set(pairItem.domain, {
-            ...base,
-            include: withValue(base.include, pairItem.tool),
-            exclude: withoutValue(base.exclude, pairItem.tool),
-          })
-        }
-        let applied = 0
-        for (const [domainId, next] of planned) {
-          const result = await requestJson(`${API}/domains`, {
-            method: 'POST',
-            body: { op: 'update', presetId: preset.id, domainId, domain: next },
-          })
-          if (!alive.current) return
-          if (!result.ok) {
-            onNotice('error', messageOf(result.error))
-            break
+          const target = next.domains.find(item => item.id === pairItem.domain)
+          if (target === undefined) continue
+          // Hand the tool over: whoever claims it now must let go, or the save
+          // is a conflict. A hand-written exclusion on the target is dropped.
+          for (const other of next.domains) {
+            if (other.id === target.id) continue
+            other.include = withoutValue(other.include, pairItem.tool)
+            if (claimsTool(other, pairItem.tool)) {
+              other.exclude = withValue(other.exclude, pairItem.tool)
+            }
           }
-          applied += 1
+          target.include = withValue(target.include, pairItem.tool)
+          target.exclude = withoutValue(target.exclude, pairItem.tool)
         }
+        const result = await requestJson(`${API}/presets`, {
+          method: 'POST',
+          body: { op: 'update', preset: next },
+        })
+        if (!alive.current) return
         await load()
         if (!alive.current) return
         setBusy(false)
-        onNotice('ok', t('ai.applied', { n: applied }))
+        if (!result.ok) {
+          onNotice('error', messageOf(result.error))
+          return
+        }
+        onNotice('ok', t('ai.applied', { n: pairs.length }))
       }
 
       const onImport = async configuration => {

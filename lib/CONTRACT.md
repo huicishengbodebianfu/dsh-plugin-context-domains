@@ -139,6 +139,7 @@ than the running Host.
 | `rename` | `{ id, name }` | 改名 |
 | `delete` | `{ id }` | 删除;若删的是激活预设,自动切到第一个 |
 | `activate` | `{ id }` | 切换,立即重算所有 agent 的 deny |
+| `update` | `{ preset }` | 整份替换同 id 预设,用于一次写入多个域的改动 |
 | `reorderDomains` | `{ id, ids }` | 域排序 |
 
 ### `POST /domains` 的 `op`
